@@ -2676,7 +2676,7 @@ function pintaReg(){
 /* El botón Corregir abre toda la boleta: todas sus prendas con cantidad y
    precio editables, más el tipo de cliente, el pago y el precio exclusivo.
    No hay tope de precio: queda registrado quién hizo el cambio y cuándo. */
-let corrId=null,corrTk='',corrLin=[],corrExclusivo=false;
+let corrId=null,corrTk='',corrLin=[],corrExclusivo=false,corrExcCambio=false;
 function abrirCorr(id){
   const v=VENTAS.find(function(x){return x.id===id;});
   if(!v)return;
@@ -2689,7 +2689,7 @@ function abrirCorr(id){
     ' · <b>'+corrLin.length+' prenda(s) en esta venta</b>'+(corrTk?'':' · línea suelta del Excel anterior');
   document.getElementById('corrTipo').value=(v.modo&&['Publico','Empleado','Obrero'].indexOf(v.modo)>=0)?v.modo:'Publico';
   document.getElementById('corrPago').value=v.pago||'Efectivo';
-  corrExclusivo=(v.exc==='SI');
+  corrExclusivo=(v.exc==='SI');corrExcCambio=false;
   document.getElementById('corrExc').className='exclu'+(corrExclusivo?' on':'');
   corrCambiaTipo();pintaCorrLineas();
   document.getElementById('corrNota').innerHTML=
@@ -2754,7 +2754,7 @@ function corrSetPrenda(i,campo,val){
 }
 function cerrarCorr(){document.getElementById('mcorr').classList.remove('open');corrId=null;corrTk='';corrLin=[];}
 function corrToggleExc(){
-  corrExclusivo=!corrExclusivo;
+  corrExclusivo=!corrExclusivo;corrExcCambio=true;
   document.getElementById('corrExc').className='exclu'+(corrExclusivo?' on':'');
 }
 /* La planilla solo existe para el personal: en Público se quita de la lista. */
@@ -2776,7 +2776,7 @@ async function guardarCorr(){
     const r=await api({action:'editar_ticket',ticket:corrTk,
       lineas:corrLin.map(function(l){return {id:l.id,cantidad:l.q,precio:l.p,anular:l.anular?1:0,
         ma:l.ma,ca:l.ca,es:l.es,co:l.co,ta:l.ta};}),
-      tipo:tipo,pago:pago,exclusivo:corrExclusivo,
+      tipo:tipo,pago:pago,exclusivo:corrExclusivo,exclusivo_cambio:corrExcCambio,
       usuario:document.getElementById('usuario').value});
     if(!r.ok)throw new Error(r.error||'No se pudo corregir');
     corrLin.forEach(function(l){
@@ -2786,7 +2786,7 @@ async function guardarCorr(){
       else{v.q=l.q;v.p=l.p;v.ma=l.ma;v.ca=l.ca;v.es=l.es;v.co=l.co;v.ta=l.ta;v.lista=l.lista;}
     });
     VENTAS.forEach(function(x){
-      if(corrTk&&x.tk===corrTk){x.modo=tipo;x.pago=pago;x.exc=corrExclusivo?'SI':'NO';}
+      if(corrTk&&x.tk===corrTk){x.modo=tipo;x.pago=pago;if(corrExcCambio)x.exc=corrExclusivo?'SI':'NO';}
     });
     cerrarCorr();pintaReg();cargarHoy();
     toast('Venta corregida'+(r.anuladas?' · '+r.anuladas+' prenda(s) quitada(s)':''));
