@@ -1220,7 +1220,7 @@ align-items:center;justify-content:center;gap:18px;text-align:center;padding:24p
           código. Nadie escribe códigos a mano.</div>
           <button class="btn" id="bskus" onclick="verSkus()">Ver la lista de códigos</button>
           <input id="qsku" type="search" placeholder="Buscar prenda o código…" oninput="pintaCfg()" style="margin-left:8px;min-width:220px;display:none">
-          <div class="tblwrap" style="max-height:520px;margin-top:12px"><table><thead><tr><th>Código</th><th>Prenda</th><th class="num">Precio actual</th></tr></thead><tbody id="tsku"></tbody></table></div>
+          <div class="tblwrap" style="max-height:520px;margin-top:12px"><table><thead><tr><th>Código</th><th>Prenda</th><th class="num">Precio Público</th><th class="num">Empleado / Obrero</th></tr></thead><tbody id="tsku"></tbody></table></div>
           <div class="ph" id="skucount" style="margin-top:10px"></div>
         </div>
       </section>
@@ -1332,7 +1332,7 @@ align-items:center;justify-content:center;gap:18px;text-align:center;padding:24p
     <div id="aexist" style="margin-bottom:14px"></div>
     <div class="frow">
       <div class="field"><label id="alab">Nombre</label><input id="aval" type="text" placeholder="Escriba el nombre completo"></div>
-      <div class="field" id="aprecw"><label>Precio de venta (S/)</label><input id="aprec" type="number" min="0" step="0.5" placeholder="Ej. 25"></div>
+      <div class="field" id="aprecw"><label>Precio para Empleado y Obrero (S/) · al Público se calcula solo</label><input id="aprec" type="number" min="0" step="0.5" placeholder="Ej. 25"></div>
     </div>
     <div class="field" id="agenw" style="margin-bottom:14px"><label>¿Para quién es?</label>
       <select id="agen"><option value="Mujer">Mujer</option><option value="Hombre">Hombre</option><option value="Niño">Niño</option><option value="Sin género">Sin género</option></select></div>
@@ -1897,7 +1897,7 @@ function pintaPasos(){
     const lst=CAT.filter(function(c){return (c[3]||'Sin género')===g;});
     if(!lst.length)return '';
     return '<div class="colg"><div class="colt">'+g+'</div><div class="opts">'+
-      lst.map(function(c){return optOne({v:c[0],l:c[1],pr:c[2]},'ca');}).join('')+'</div></div>';
+      lst.map(function(c){return optOne({v:c[0],l:c[1],pr:listaDe(c[0])},'ca');}).join('')+'</div></div>';
   }).join('');
   H+=stepHTML(2,'Tipo de prenda',sel.ca?ncat(sel.ca):'',
      '<div class="cols">'+cols+'</div><div class="addop" onclick="abrirAdd(\'cat\',1)">+ Prenda que no está en la lista</div>');
@@ -1973,6 +1973,28 @@ function togCol(co){
    "Precio de campaña" 50 % (decisión de Christian, 27/11/2026): tercer interruptor, con
    las mismas reglas; a la base viaja también como "preferencial" (no cambió la base). */
 function pctAuto(){return campana?50:(exclusivo?30:(colab?10:0));}
+/* Precio al público (decisión de Christian, 01/12/2026): el precio de Categorías es el de
+   Empleado y Obrero; al Público se le cobra 50 % más, y si ese 50 % no da un monto entero
+   (ej. 15, 25, 35) se le suman S/ 10. Al abrir, la caja muestra el precio al público.
+   Los descuentos se calculan sobre el precio que toque. La base aplica la misma regla
+   (tienda_precio_publico). */
+function precioPublico(n){
+  n=+n||0;const a=Math.round(n*150)/100;
+  return (Math.abs(a-Math.round(a))<0.005)?Math.round(a):Math.round((n+10)*100)/100;
+}
+function listaDe(ca,m){
+  const c=NCAT[ca];if(!c||!(c[2]>0))return 0;
+  return (m||modo)==='Publico'?precioPublico(c[2]):+c[2];
+}
+function pctDe(d){return d==='camp'?50:(d==='exc'?30:(d==='pref'?10:0));}
+/* Al cambiar el tipo de cliente, lo ya agregado pasa al precio de ese tipo
+   y conserva el descuento con el que entró. */
+function reprecioCarrito(){
+  CART.forEach(function(l){
+    const li=listaDe(l.ca);if(!(li>0))return;
+    l.lista=li;l.precio=Math.round(li*(100-pctDe(l.d||'')))/100;
+  });
+}
 function nomDescuento(){return campana?'precio de campaña':(exclusivo?'precio exclusivo':'precio preferencial');}
 function precioAuto(lista){return Math.round(lista*(100-pctAuto()))/100;}
 function prendaNueva(){sel={ma:null,ca:null,es:null,co:null,ta:null};TQ={};SCO=[];pMan=null;fcol='';pintaPasos();}
@@ -2058,7 +2080,7 @@ function pintaResumen(){
   else calcTot();
 }
 function precioActual(){
-  const c=NCAT[sel.ca],lista=c?c[2]:0;
+  const lista=listaDe(sel.ca);
   return {p:precioAuto(lista),lista:lista};
 }
 function calcTot(){
@@ -2067,8 +2089,9 @@ function calcTot(){
   const n=document.getElementById('qnota');
   if(!n||!(x.lista>0))return;
   const pa=pctAuto();
-  if(pa)n.innerHTML='Precio de lista '+S(x.lista)+' · <span class="desc">descuento '+pa+' % ('+nomDescuento()+')</span>.';
-  else n.innerHTML='Precio de lista, sin descuento. Para descontar active <b>Precio preferencial</b> (10 %), <b>Precio exclusivo</b> (30 %) o <b>Precio de campaña</b> (50 %).';
+  const nl=modo==='Publico'?'Precio al público':'Precio para '+(modo==='Empleado'?'empleado':'obrero');
+  if(pa)n.innerHTML=nl+' '+S(x.lista)+' · <span class="desc">descuento '+pa+' % ('+nomDescuento()+')</span>.';
+  else n.innerHTML=nl+', sin descuento. Para descontar active <b>Precio preferencial</b> (10 %), <b>Precio exclusivo</b> (30 %) o <b>Precio de campaña</b> (50 %).';
 }
 function agregar(){
   const n=totTallas();
@@ -2517,6 +2540,8 @@ function setModo(m){
   const pl=document.getElementById('planilla');
   if(m==='Publico'){planilla=false;pl.className='exclu pla';pl.style.display='none';}
   else pl.style.display='';
+  reprecioCarrito();
+  pintaPasos();
   refrescaModo();
 }
 function togglePlanilla(){
@@ -2748,7 +2773,7 @@ function corrSetPrenda(i,campo,val){
   l[campo]=val;
   if(campo==='ca'){
     const c=NCAT[val];
-    if(c){l.lista=c[2];if(eraLista)l.p=c[2];}
+    if(c){const li=listaDe(val,document.getElementById('corrTipo').value);l.lista=li;if(eraLista)l.p=li;}
   }
   pintaCorrLineas();
 }
@@ -3181,7 +3206,7 @@ function pintaCfg(){
   pieTope500('lsTope500Sku','tsku',l.length<lTot?lTot:0,'Se muestran los primeros 500 códigos de ');
   document.getElementById('tsku').innerHTML=l.map(function(k){
     const p=k.split('|'),o={ma:p[0],ca:p[1],es:p[2],co:p[3],ta:p[4]},c=NCAT[p[1]];
-    return '<tr><td style="font-weight:700">'+SKU[k]+'</td><td>'+descP(o)+'</td><td class="num">'+(c?S(c[2]):'—')+'</td></tr>';}).join('');
+    return '<tr><td style="font-weight:700">'+SKU[k]+'</td><td>'+descP(o)+'</td><td class="num">'+(c?S(precioPublico(c[2])):'—')+'</td><td class="num">'+(c?S(c[2]):'—')+'</td></tr>';}).join('');
   document.getElementById('skucount').textContent=ks.length?('Mostrando los '+N(l.length)+' códigos.'):'';
 }
 /* Lista de lo que ya existe, dentro del cuadro de agregar:
