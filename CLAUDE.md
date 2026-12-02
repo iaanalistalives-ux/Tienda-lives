@@ -30,3 +30,6 @@ Según las entradas por el portal de los últimos 30 días al 21/10/2026: la cue
 ## Pendientes vistos al escribir esto (21/10/2026)
 - `index.html` trae las vistas Configuración (libreta de clientes, códigos creados) y Dashboard, sin botón para llegar a ellas.
 - `ventas.html`: la vista Registro no tiene acceso y su `ir()` tiene un `if(v==='cfg')` sin cuerpo que impediría cargarla; el aviso "Todavía no hay datos de clientes" nunca aparece (condición mal anidada).
+
+## Botones por persona (desde el 02/12/2026)
+Bloque `lives-botones` (id `lsBotJs`) en `index.html`, `ventas.html`; cada pantalla declara sus botones en `window.LS_BOT`. Códigos `TIE-`, `TIV-` en `registra_herramientas` (modo `boton`); quién los tiene, en `bot_permisos`; puerta `bot_api`. Se manejan en el Administrador de usuarios. Mientras `libre_hoy` sea verdadero solo anotan el uso, no bloquean. Es candado de pantalla: lo que guarda conserva además su permiso. Si se cambia el texto, id u `onclick` de un botón, revisar su selector.
