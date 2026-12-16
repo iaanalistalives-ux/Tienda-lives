@@ -682,6 +682,9 @@ border:1px solid var(--warm);background:#fff;color:var(--sage);}
 .btn:hover{border-color:var(--sage);}
 .btn.primary{background:var(--sage);color:#fff;border-color:var(--sage);}
 .btn.primary:hover{background:var(--sage-dark);}
+.segIGV{display:inline-flex;border:1px solid var(--sage);border-radius:8px;overflow:hidden;flex:none;}
+.segIGV button{font-family:inherit;font-size:13px;font-weight:700;padding:8px 12px;border:0;background:transparent;color:var(--sage);cursor:pointer;white-space:nowrap;}
+.segIGV button.on{background:var(--sage);color:#fff;}
 .btn.ghost{color:var(--stone);}.btn:disabled{opacity:.45;cursor:not-allowed;}
 .spacer{margin-left:auto;}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;}
@@ -1013,6 +1016,7 @@ align-items:center;justify-content:center;gap:18px;text-align:center;padding:24p
           <input id="fd2" type="date" onchange="filtroFechas()">
           <button class="btn ghost" onclick="filtroTodo()">Todo el historial</button>
           <select id="fmarcaD" onchange="pintaDash()"></select>
+          <span class="segIGV" id="segIGV" title="Ver todos los montos con IGV o sin IGV (÷ 1.18)"><button type="button" data-igv="con" onclick="cambiaIGV(true)">Con IGV</button><button type="button" data-igv="sin" onclick="cambiaIGV(false)">Sin IGV</button></span>
           <span class="spacer"></span>
           <button class="btn" onclick="window.print()">Imprimir / PDF</button>
         </div>
@@ -1397,6 +1401,43 @@ function mapVentas(rows){
             id:v[18]||0,vend:v[19]||'',_i:i};
   });
 }
+/* IGV: los precios cobrados ya incluyen IGV. Con el interruptor en «Sin IGV»
+   todos los montos del tablero se dividen entre 1.18 (ventas, boletas antiguas y clientes).
+   La elección queda guardada en el equipo. Solo cambia lo que se ve; la base no se toca. */
+const IGV=1.18;
+let IGV_CON=(function(){try{return localStorage.getItem('tiendaIGV')!=='sin';}catch(e){return true;}})();
+let VENTAS_BASE=[],HIST_BASE=null;
+function igvVentas(a){
+  if(IGV_CON)return a;
+  return a.map(function(v){const o=Object.assign({},v);o.p=(+v.p||0)/IGV;if(v.lista)o.lista=(+v.lista||0)/IGV;return o;});
+}
+function igvHist(h){
+  if(!h||IGV_CON)return h;
+  const c=JSON.parse(JSON.stringify(h)),d=function(x){return (+x||0)/IGV;};
+  (c.dia||[]).forEach(function(r){r[3]=d(r[3]);});
+  (c.cat||[]).forEach(function(r){r[3]=d(r[3]);});
+  if(c.cli){
+    if(c.cli.ingreso!=null)c.cli.ingreso=d(c.cli.ingreso);
+    if(c.cli.tipos)Object.keys(c.cli.tipos).forEach(function(k){const t=c.cli.tipos[k];if(t&&t.ingreso!=null)t.ingreso=d(t.ingreso);});
+    (c.cli.top||[]).forEach(function(t){if(t.gasto!=null)t.gasto=d(t.gasto);if(t.ticket!=null)t.ticket=d(t.ticket);});
+  }
+  return c;
+}
+function ponVentas(rows){VENTAS_BASE=mapVentas(rows);VENTAS=igvVentas(VENTAS_BASE);}
+function ponHist(h){HIST_BASE=h;HIST=igvHist(h);}
+function marcaIGV(){
+  document.querySelectorAll('#segIGV button').forEach(function(b){b.classList.toggle('on',(b.getAttribute('data-igv')==='con')===IGV_CON);});
+}
+function cambiaIGV(con){
+  if(con===IGV_CON)return;
+  IGV_CON=con;try{localStorage.setItem('tiendaIGV',con?'con':'sin');}catch(e){}
+  marcaIGV();
+  VENTAS=igvVentas(VENTAS_BASE);if(HIST_BASE)HIST=igvHist(HIST_BASE);
+  if(document.getElementById('v-reg').style.display!=='none'&&ventasCargadas)pintaReg();
+  if(document.getElementById('v-dash').style.display!=='none'&&ventasCargadas)pintaDash();
+  toast(con?'Montos con IGV':'Montos sin IGV (÷ 1.18)');
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",marcaIGV);else marcaIGV();
 function recalcFechas(){
   const s=new Set();VENTAS.forEach(function(v){if(v.f)s.add(v.f);});
   FECHAS=Array.from(s).sort();
@@ -1424,9 +1465,9 @@ function asegurarHist(){
   if(cargandoHist)return cargandoHist;
   cargandoHist=api({action:'historico'}).then(function(r){
     cargandoHist=null;
-    if(!r.ok||!r.hist||!r.hist.dia||!r.hist.dia.length){HIST={dia:[],cat:[],cli:null,nom:{}};return false;}
-    HIST=r.hist;return true;
-  }).catch(function(){cargandoHist=null;HIST={dia:[],cat:[],cli:null,nom:{}};return false;});
+    if(!r.ok||!r.hist||!r.hist.dia||!r.hist.dia.length){ponHist({dia:[],cat:[],cli:null,nom:{}});return false;}
+    ponHist(r.hist);return true;
+  }).catch(function(){cargandoHist=null;ponHist({dia:[],cat:[],cli:null,nom:{}});return false;});
   return cargandoHist;
 }
 /* El historial solo se descarga cuando alguien entra a Registro o Dashboard. */
@@ -1441,7 +1482,7 @@ function asegurarVentas(todo){
   marcaEstado(null,'Cargando ventas…');
   cargandoVentas=api({action:'ventas',desde:''}).then(function(r){
     if(!r.ok)throw new Error(r.error||'No se pudo cargar el historial');
-    VENTAS=mapVentas(r.ventas);recalcFechas();llenaFiltros();
+    ponVentas(r.ventas);recalcFechas();llenaFiltros();
     ventasCargadas=true;historialCompleto=true;cargandoVentas=null;
     marcaEstado(true,'Conectado');return true;
   }).catch(function(e){
@@ -1466,7 +1507,7 @@ async function recargar(){
     cargaCatalogos(c.datos);
     const r=await api({action:'ventas',desde:''});
     if(!r.ok)throw new Error(r.error);
-    VENTAS=mapVentas(r.ventas);recalcFechas();ventasCargadas=true;llenaFiltros();
+    ponVentas(r.ventas);recalcFechas();ventasCargadas=true;llenaFiltros();
     if(document.getElementById('v-reg').style.display!=='none')pintaReg();
     if(document.getElementById('v-dash').style.display!=='none')pintaDash();
     marcaEstado(true,'Actualizado');toast('Datos actualizados');
@@ -2080,7 +2121,7 @@ function pintaDash(){
     const d=(num!==undefined)?(' data-count="'+num+'" data-dec="'+(dec||0)+'" data-pre="'+(pre||'')+'"'):'';
     return '<div class="kpi '+(cls||'')+'"><div class="l">'+l+'</div><div class="row"><span class="v"'+d+'>'+v+'</span></div><div class="s">'+s+'</div></div>';}
   document.getElementById('kdash').innerHTML=
-    '<div class="kpi money"><div class="l">Ingresos del período</div><div class="row"><span class="v" data-count="'+ing+'" data-dec="2" data-pre="S/ ">'+S(ing)+'</span>'+dh+'</div>'+
+    '<div class="kpi money"><div class="l">Ingresos del período'+(IGV_CON?'':' · sin IGV')+'</div><div class="row"><span class="v" data-count="'+ing+'" data-dec="2" data-pre="S/ ">'+S(ing)+'</span>'+dh+'</div>'+
     '<div class="s">'+(ingPrev>0?'vs '+S(ingPrev)+' del tramo anterior, del mismo largo':'sin tramo anterior comparable')+'</div><div class="spark"><canvas id="sp1"></canvas></div></div>'+
     kpi('Prendas vendidas',N(uni),'','en '+dias+' días con venta',uni,0)+
     kpi('Precio promedio',S(uni?ing/uni:0),'','ingreso ÷ prendas (ponderado)',uni?ing/uni:0,2,'S/ ')+
@@ -4550,7 +4591,7 @@ var TND={
       return {f:fechaLocal(v.f),h:typeof hhmm==='function'?(hhmm(v.h)||''):(v.h||''),tk:v.tk||'',s:v.sku||'',ma:nmar(v.ma),ca:ncat(v.ca),es:nest(v.es),co:ncol(v.co),ta:v.ta||'',q:v.q,p:v.p,t:v.q*v.p,pg:v.pago||'',mo:v.modo||''};});
     var notaDet='Una fila por línea vendida del período'+(fm?', solo '+fmTxt:'')+'. Total = cantidad × precio cobrado. Sin datos personales del cliente.'+
       (conHist?' Las boletas antes del 19/06/2026 no tienen detalle por prenda: aquí solo salen las líneas registradas desde esa fecha.':'');
-    return libro({titulo:'Resultados de Tienda',sub:lbl+(fm?' · '+fmTxt:''),formula:'Ingresos = suma de precio × cantidad de cada línea vendida (sin ventas anuladas). Promedios ponderados. No hay costo cargado: el margen no se calcula.',
+    return libro({titulo:'Resultados de Tienda',sub:lbl+(fm?' · '+fmTxt:'')+((typeof IGV_CON!=='undefined'&&!IGV_CON)?' · Montos sin IGV (÷ 1.18)':' · Montos con IGV'),formula:'Ingresos = suma de precio × cantidad de cada línea vendida (sin ventas anuladas). Promedios ponderados. No hay costo cargado: el margen no se calcula.',
       origen:'Resultados de Tienda',resumen:res,
       detalle:{congelarCols:1,nota:notaDet,filas:det,columnas:[{campo:'f',titulo:'Fecha',tipo:'fecha'},{campo:'h',titulo:'Hora',tipo:'alfanumerico'},{campo:'tk',titulo:'Venta (ticket)',tipo:'alfanumerico'},{campo:'s',titulo:'Código',tipo:'alfanumerico'},
         {campo:'ma',titulo:'Marca',tipo:'texto'},{campo:'ca',titulo:'Tipo de prenda',tipo:'texto'},{campo:'es',titulo:'Estilo',tipo:'texto'},{campo:'co',titulo:'Color',tipo:'texto'},{campo:'ta',titulo:'Talla',tipo:'alfanumerico'},
